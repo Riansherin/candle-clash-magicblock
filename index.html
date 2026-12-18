@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Candle Clash — Play the Market (MagicBlock Blitz v11)</title>
+<style>
+  :root{--bg:#0b0e17;--panel:#141a2e;--line:#26304f;--txt:#e8ecf8;--mut:#93a0c2;--up:#2ee6a8;--dn:#ff5c7a;--acc:#ffd166}
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:radial-gradient(1000px 500px at 70% -10%,#1d2a52,var(--bg));color:var(--txt)}
+  .wrap{max-width:980px;margin:0 auto;padding:20px}
+  header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+  h1{margin:0;font-size:30px} h1 span{color:var(--acc)}
+  .badge{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:5px 12px;font-size:12px;color:var(--mut);display:inline-block;margin:2px}
+  .badge b{color:var(--txt)} .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#666;margin-right:6px}
+  .dot.ok{background:var(--up)} .dot.bad{background:var(--dn)}
+  .grid{display:grid;grid-template-columns:2fr 1fr;gap:16px;margin-top:16px}
+  @media(max-width:760px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
+  .price{font-size:40px;font-weight:800} .chg{font-size:16px;font-weight:700}
+  .up{color:var(--up)} .dn{color:var(--dn)}
+  canvas{width:100%;height:220px;display:block}
+  .event{margin-top:10px;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;color:var(--acc);min-height:42px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+  button{cursor:pointer;border:0;border-radius:12px;padding:14px 18px;font-weight:800;font-size:16px;color:#0b0e17}
+  .long{background:var(--up)} .short{background:var(--dn);color:#fff} .ghost{background:#232c4a;color:var(--txt)}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  .seg{display:flex;gap:6px}.seg button{padding:8px 12px;font-size:14px;background:#232c4a;color:var(--txt)}
+  .seg button.on{background:var(--acc);color:#0b0e17}
+  input[type=range]{width:100%}
+  .stat{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+  .steps{list-style:none;margin:0;padding:0;font-size:13px}
+  .steps li{padding:7px 0;border-bottom:1px solid var(--line);color:var(--mut)}
+  .steps li b{color:var(--txt)} .tag{float:right;font-size:11px;border:1px solid var(--line);border-radius:999px;padding:2px 8px}
+  #log{font-size:13px;color:var(--mut);max-height:150px;overflow:auto}
+  #log div{padding:4px 0;border-bottom:1px solid #1b2340}
+  .result{font-size:20px;font-weight:800;margin-top:8px;min-height:28px}
+  footer{color:var(--mut);font-size:12px;margin:18px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Candle <span>Clash</span></h1>
+    <div>
+      <span class="badge"><span class="dot" id="dotBase"></span>Solana devnet <b id="slotBase">probing…</b></span>
+      <span class="badge"><span class="dot" id="dotEr"></span>MagicBlock ER <b id="slotEr">probing…</b></span>
+      <span class="badge">VRF seed: <b id="vrfSrc">local simulation</b></span>
+    </div>
+  </header>
+  <p style="color:var(--mut)">60-second market rounds. Read the headline, pick LONG or SHORT, size your stake and leverage, then watch 30 ticks print. The round seed is designed to come from MagicBlock VRF and ticks run as a gasless Ephemeral Rollup session. Paper USDC only — no wallet needed to play this build.</p>
+  <div class="grid">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:baseline">
+        <div><div style="color:var(--mut);font-size:13px">CLASH INDEX</div>
+        <div class="price" id="price">142.50</div></div>
+        <div class="chg" id="chg">—</div>
+      </div>
+      <canvas id="chart" width="640" height="220"></canvas>
+      <div class="event" id="event">Press “New round” — the seed decides the headline and the tape.</div>
+      <div class="row">
+        <button class="long" id="btnLong" disabled>LONG ▲</button>
+        <button class="short" id="btnShort" disabled>SHORT ▼</button>
+        <button class="ghost" id="btnNew">New round</button>
+        <button class="ghost" id="btnCash" disabled>Cash out</button>
+      </div>
+      <div class="result" id="result"></div>
+    </div>
+    <div>
+      <div class="card">
+        <div class="stat"><span>Balance (paper USDC)</span><b id="bal">1,000.00</b></div>
+        <div class="stat"><span>Round</span><b id="round">0</b></div>
+        <div class="stat"><span>Streak</span><b id="streak">0</b></div>
+        <div class="stat"><span>Best round PnL</span><b id="best">—</b></div>
+        <div class="stat"><span>Rank</span><b id="rank">Unranked</b></div>
+        <p style="font-size:13px;color:var(--mut)">Stake: <b id="stakeVal" style="color:var(--txt)">100</b> USDC</p>
+        <input type="range" id="stake" min="10" max="500" step="10" value="100">
+        <p style="font-size:13px;color:var(--mut)">Leverage</p>
+        <div class="seg" id="lev">
+          <button data-v="1" class="on">1x</button><button data-v="2">2x</button><button data-v="5">5x</button>
+        </div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <b>MagicBlock session</b>
+        <ul class="steps" id="steps"></ul>
+        <p style="font-size:12px;color:var(--mut)">Endpoint probes above are live read-only RPC. Delegation + VRF callback run once the Anchor program in <code>program/</code> is deployed to devnet — this build never fakes on-chain proof.</p>
+      </div>
+      <div class="card" style="margin-top:16px"><b>Round log</b><div id="log"></div></div>
+    </div>
+  </div>
+  <footer>Candle Clash · Solana Blitz v11 “Play the Market” · Ephemeral Rollups + VRF · paper trading, not financial advice.</footer>
+</div>
+<script type="module" src="src/game.js"></script>
+</body>
+</html>
